@@ -222,19 +222,20 @@ const DB_NAME = "GrandTreeDB_v17_Clean";
         function loadMusicFromDB(){if(EXPORTED_DATA && EXPORTED_DATA.music) return Promise.resolve(dataURLtoBlob(EXPORTED_DATA.music)); if(!db)return Promise.resolve(null);return new Promise(r=>{db.transaction('music',"readonly").objectStore('music').get('bgm').onsuccess=e=>r(e.target.result?e.target.result.data:null)});}
         function dataURLtoBlob(dataurl) { var arr = dataurl.split(','), mime = arr[0].match(/:(.*?);/)[1], bstr = atob(arr[1]), n = bstr.length, u8arr = new Uint8Array(n); while(n--){ u8arr[n] = bstr.charCodeAt(n); } return new Blob([u8arr], {type:mime}); }
 
-        // 内置圣诞背景音乐：Web Audio 合成《Jingle Bells》铃铛旋律，用户上传音乐时自动切换为文件播放
+        // 内置圣诞背景音乐：Web Audio 合成原创欢快圣诞铃铛旋律，用户上传音乐时自动切换为文件播放
         function createMusicPlayer() {
             const realAudio = new Audio();
             realAudio.loop = true;
-            const BUILTIN_SRC = 'builtin:jingle-bells';
+            const BUILTIN_SRC = 'builtin:upbeat-christmas';
             const state = { mode: 'builtin', volume: 0.55, ctx: null, master: null, timer: null, nextTime: 0, step: 0, sources: [] };
-            const beat = 0.30;
+            const beat = 0.22;
             const melody = [
-                [76,1],[76,1],[76,2], [76,1],[76,1],[76,2],
-                [76,1],[79,1],[72,1],[74,1],[76,4],
-                [77,1],[77,1],[77,1],[77,1],[77,1],[76,1],[76,1],[76,0.5],[76,0.5],
-                [76,1],[74,1],[74,1],[76,1],[74,2],[79,2]
+                [72,1],[76,1],[79,1],[76,1], [72,1],[76,1],[79,2],
+                [81,1],[79,1],[76,1],[74,1], [76,1],[79,1],[72,2],
+                [77,1],[81,1],[77,1],[74,1], [76,1],[79,1],[72,2],
+                [79,0.5],[76,0.5],[72,0.5],[76,0.5],[79,1],[81,1],[79,1],[76,1],[72,2]
             ];
+            const bass = [48, 53, 43, 48, 53, 48, 43, 48];
             function ensureCtx() {
                 if (state.ctx) return state.ctx;
                 const AC = window.AudioContext || window.webkitAudioContext;
@@ -245,8 +246,9 @@ const DB_NAME = "GrandTreeDB_v17_Clean";
                 state.master.connect(state.ctx.destination);
                 return state.ctx;
             }
-            function scheduleNote(freq, when, dur) {
+            function scheduleNote(freq, when, dur, level) {
                 const ctx = state.ctx;
+                const peak = level == null ? 0.85 : level;
                 const osc = ctx.createOscillator(), osc2 = ctx.createOscillator();
                 const g = ctx.createGain(), g2 = ctx.createGain();
                 osc.type = 'sine'; osc.frequency.value = freq;
@@ -254,7 +256,7 @@ const DB_NAME = "GrandTreeDB_v17_Clean";
                 g2.gain.value = 0.25;
                 osc.connect(g); osc2.connect(g2); g2.connect(g); g.connect(state.master);
                 g.gain.setValueAtTime(0.0001, when);
-                g.gain.exponentialRampToValueAtTime(0.85, when + 0.02);
+                g.gain.exponentialRampToValueAtTime(peak, when + 0.02);
                 g.gain.exponentialRampToValueAtTime(0.0001, when + dur * 0.92);
                 osc.start(when); osc2.start(when);
                 osc.stop(when + dur); osc2.stop(when + dur);
@@ -267,6 +269,10 @@ const DB_NAME = "GrandTreeDB_v17_Clean";
                     const item = melody[state.step % melody.length];
                     const dur = item[1] * beat;
                     if (item[0]) scheduleNote(440 * Math.pow(2, (item[0] - 69) / 12), state.nextTime, dur);
+                    if (state.step % 4 === 0) {
+                        const root = bass[Math.floor(state.step / 4) % bass.length];
+                        scheduleNote(440 * Math.pow(2, (root - 69) / 12), state.nextTime, dur * 1.8, 0.32);
+                    }
                     state.nextTime += dur;
                     state.step++;
                 }
