@@ -222,18 +222,25 @@ const DB_NAME = "GrandTreeDB_v17_Clean";
         function loadMusicFromDB(){if(EXPORTED_DATA && EXPORTED_DATA.music) return Promise.resolve(dataURLtoBlob(EXPORTED_DATA.music)); if(!db)return Promise.resolve(null);return new Promise(r=>{db.transaction('music',"readonly").objectStore('music').get('bgm').onsuccess=e=>r(e.target.result?e.target.result.data:null)});}
         function dataURLtoBlob(dataurl) { var arr = dataurl.split(','), mime = arr[0].match(/:(.*?);/)[1], bstr = atob(arr[1]), n = bstr.length, u8arr = new Uint8Array(n); while(n--){ u8arr[n] = bstr.charCodeAt(n); } return new Blob([u8arr], {type:mime}); }
 
-        // 内置圣诞背景音乐：Web Audio 合成原创欢快圣诞铃铛旋律，用户上传音乐时自动切换为文件播放
+        // 内置圣诞背景音乐：Web Audio 合成公有领域经典圣诞曲联奏，用户上传音乐时自动切换为文件播放
         function createMusicPlayer() {
             const realAudio = new Audio();
             realAudio.loop = true;
-            const BUILTIN_SRC = 'builtin:upbeat-christmas';
+            const BUILTIN_SRC = 'builtin:classic-carols-medley';
             const state = { mode: 'builtin', volume: 0.55, ctx: null, master: null, timer: null, nextTime: 0, step: 0, sources: [] };
-            const beat = 0.22;
+            const beat = 0.20;
             const melody = [
-                [72,1],[76,1],[79,1],[76,1], [72,1],[76,1],[79,2],
-                [81,1],[79,1],[76,1],[74,1], [76,1],[79,1],[72,2],
-                [77,1],[81,1],[77,1],[74,1], [76,1],[79,1],[72,2],
-                [79,0.5],[76,0.5],[72,0.5],[76,0.5],[79,1],[81,1],[79,1],[76,1],[72,2]
+                [76,1],[76,1],[76,2], [76,1],[76,1],[76,2],
+                [76,1],[79,1],[72,1],[74,1],[76,4],
+                [77,1],[77,1],[77,1],[77,1],[77,1],[76,1],[76,1],[76,0.5],[76,0.5],
+                [76,1],[74,1],[74,1],[76,1],[74,2],[79,2],
+                [67,1], [72,1],[72,1],[74,1],[72,1],[71,2],
+                [69,1],[69,2], [69,1],[74,1],[74,1],[76,1],[74,1],[72,2],
+                [71,1],[71,2], [67,1],[67,1], [67,1],[76,1],[76,1],[77,1],[76,1],[74,2], [72,1],[72,2],
+                [67,1],[67,1],[69,1],[67,1],[72,1],[72,1],[71,1],[69,1],
+                [67,1],[67,1],[69,1],[67,1],[64,1],[64,1],[62,1],[64,1],
+                [67,1],[67,1],[69,1],[67,1],[72,1],[71,1],[69,1],[67,1],
+                [64,1],[64,1],[67,1],[64,1],[62,2]
             ];
             const bass = [48, 53, 43, 48, 53, 48, 43, 48];
             function ensureCtx() {
