@@ -488,37 +488,55 @@ window.addEventListener('keydown', (e) => {
 
         async function startCamera() {
             if (camStarting) return false;
-            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { setCamState('no-device'); return false; }
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                setCamState('no-device', '当前环境不支持摄像头 API，请在系统浏览器打开');
+                return false;
+            }
             camStarting = true;
+            let lastErr = null, deviceInfo = '';
             try {
                 if (camStream) { camStream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} }); camStream = null; }
                 setCamState('requesting');
-                const stream = await navigator.mediaDevices.getUserMedia({
-                    video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
-                    audio: false
-                });
-                camStream = stream;
-                videoElement = document.getElementById('webcam-video');
-                videoElement.srcObject = stream;
-                await videoElement.play().catch(() => {});
-                renderWebcamPreview();
-                const track = stream.getVideoTracks()[0];
-                if (track) track.addEventListener('ended', () => setCamState('ended'));
-                setCamState('live');
-                return true;
-            } catch (e) {
-                const n = (e && e.name) || '';
-                if (n === 'NotAllowedError' || n === 'SecurityError' || n === 'PermissionDeniedError') {
-                    setCamState('denied', '在地址栏摄像头图标里允许');
-                } else if (n === 'NotReadableError' || n === 'TrackStartError' || n === 'AbortError') {
-                    setCamState('busy', '关掉其他占用摄像头的标签页');
-                    setTimeout(() => { if (CAM_STATE === 'busy') startCamera(); }, 4000);
-                } else if (n === 'NotFoundError' || n === 'DevicesNotFoundError' || n === 'OverconstrainedError') {
-                    setCamState('no-device');
-                } else {
-                    setCamState('error', n || String(e));
+                try {
+                    const devs = await navigator.mediaDevices.enumerateDevices();
+                    const cams = devs.filter(d => d.kind === 'videoinput');
+                    deviceInfo = cams.length ? ('检测到 ' + cams.length + ' 个摄像头') : '系统未报告摄像头设备';
+                } catch (e) { deviceInfo = '无法枚举摄像头设备'; }
+                const variants = [
+                    { name: '默认参数', constraints: { video: true, audio: false } },
+                    { name: '前置 640x480', constraints: { video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } }, audio: false } }
+                ];
+                for (const v of variants) {
+                    try {
+                        const stream = await navigator.mediaDevices.getUserMedia(v.constraints);
+                        camStream = stream;
+                        videoElement = document.getElementById('webcam-video');
+                        videoElement.srcObject = stream;
+                        await videoElement.play().catch(() => {});
+                        renderWebcamPreview();
+                        const track = stream.getVideoTracks()[0];
+                        if (track) track.addEventListener('ended', () => setCamState('ended'));
+                        setCamState('live');
+                        return true;
+                    } catch (e) {
+                        lastErr = e;
+                        const n = (e && e.name) || '';
+                        if (n === 'NotAllowedError' || n === 'SecurityError' || n === 'PermissionDeniedError') {
+                            setCamState('denied', '在地址栏摄像头图标里允许');
+                            return false;
+                        }
+                        if (n === 'NotReadableError' || n === 'TrackStartError' || n === 'AbortError') {
+                            setCamState('busy', '关掉其他占用摄像头的标签页');
+                            setTimeout(() => { if (CAM_STATE === 'busy') startCamera(); }, 4000);
+                            return false;
+                        }
+                    }
                 }
-                console.warn('camera unavailable', e);
+                const n = (lastErr && lastErr.name) || '';
+                const m = (lastErr && lastErr.message) || '';
+                const detail = [deviceInfo, n, m].filter(Boolean).join(' · ');
+                setCamState('no-device', detail || '未找到可用摄像头');
+                console.warn('camera unavailable', lastErr);
                 return false;
             } finally {
                 camStarting = false;
