@@ -222,7 +222,91 @@ const DB_NAME = "GrandTreeDB_v17_Clean";
         function loadMusicFromDB(){if(EXPORTED_DATA && EXPORTED_DATA.music) return Promise.resolve(dataURLtoBlob(EXPORTED_DATA.music)); if(!db)return Promise.resolve(null);return new Promise(r=>{db.transaction('music',"readonly").objectStore('music').get('bgm').onsuccess=e=>r(e.target.result?e.target.result.data:null)});}
         function dataURLtoBlob(dataurl) { var arr = dataurl.split(','), mime = arr[0].match(/:(.*?);/)[1], bstr = atob(arr[1]), n = bstr.length, u8arr = new Uint8Array(n); while(n--){ u8arr[n] = bstr.charCodeAt(n); } return new Blob([u8arr], {type:mime}); }
 
-        let scene, camera, renderer, composer, mainGroup, particleSystem=[], photoMeshGroup=new THREE.Group(), snowInstancedMesh, snowDummy=new THREE.Object3D(), snowData=[], clock=new THREE.Clock(), handLandmarker, videoElement, caneTexture, bgmAudio=new Audio(); bgmAudio.loop=true; let isMusicPlaying=false;
+        // 内置圣诞背景音乐：Web Audio 合成《Jingle Bells》铃铛旋律，用户上传音乐时自动切换为文件播放
+        function createMusicPlayer() {
+            const realAudio = new Audio();
+            realAudio.loop = true;
+            const BUILTIN_SRC = 'builtin:jingle-bells';
+            const state = { mode: 'builtin', volume: 0.55, ctx: null, master: null, timer: null, nextTime: 0, step: 0, sources: [] };
+            const beat = 0.30;
+            const melody = [
+                [76,1],[76,1],[76,2], [76,1],[76,1],[76,2],
+                [76,1],[79,1],[72,1],[74,1],[76,4],
+                [77,1],[77,1],[77,1],[77,1],[77,1],[76,1],[76,1],[76,0.5],[76,0.5],
+                [76,1],[74,1],[74,1],[76,1],[74,2],[79,2]
+            ];
+            function ensureCtx() {
+                if (state.ctx) return state.ctx;
+                const AC = window.AudioContext || window.webkitAudioContext;
+                if (!AC) return null;
+                state.ctx = new AC();
+                state.master = state.ctx.createGain();
+                state.master.gain.value = state.volume;
+                state.master.connect(state.ctx.destination);
+                return state.ctx;
+            }
+            function scheduleNote(freq, when, dur) {
+                const ctx = state.ctx;
+                const osc = ctx.createOscillator(), osc2 = ctx.createOscillator();
+                const g = ctx.createGain(), g2 = ctx.createGain();
+                osc.type = 'sine'; osc.frequency.value = freq;
+                osc2.type = 'triangle'; osc2.frequency.value = freq * 2;
+                g2.gain.value = 0.25;
+                osc.connect(g); osc2.connect(g2); g2.connect(g); g.connect(state.master);
+                g.gain.setValueAtTime(0.0001, when);
+                g.gain.exponentialRampToValueAtTime(0.85, when + 0.02);
+                g.gain.exponentialRampToValueAtTime(0.0001, when + dur * 0.92);
+                osc.start(when); osc2.start(when);
+                osc.stop(when + dur); osc2.stop(when + dur);
+                state.sources.push(osc, osc2);
+                osc.onended = () => { state.sources = state.sources.filter(s => s !== osc && s !== osc2); };
+            }
+            function scheduleLoop() {
+                if (!state.ctx || state.mode !== 'builtin') return;
+                while (state.nextTime < state.ctx.currentTime + 2) {
+                    const item = melody[state.step % melody.length];
+                    const dur = item[1] * beat;
+                    if (item[0]) scheduleNote(440 * Math.pow(2, (item[0] - 69) / 12), state.nextTime, dur);
+                    state.nextTime += dur;
+                    state.step++;
+                }
+            }
+            function stopBuiltin() {
+                if (state.timer) { clearInterval(state.timer); state.timer = null; }
+                state.sources.forEach(s => { try { s.stop(); } catch (e) {} });
+                state.sources = [];
+            }
+            return {
+                get src() { return state.mode === 'file' ? realAudio.src : BUILTIN_SRC; },
+                set src(v) {
+                    if (v === BUILTIN_SRC) { state.mode = 'builtin'; stopBuiltin(); return; }
+                    stopBuiltin(); state.mode = 'file'; realAudio.src = v;
+                },
+                get loop() { return realAudio.loop; },
+                set loop(v) { realAudio.loop = v; },
+                get volume() { return state.volume; },
+                set volume(v) { state.volume = v; if (state.master) state.master.gain.value = v; realAudio.volume = v; },
+                get currentTime() { return state.mode === 'file' ? realAudio.currentTime : 0; },
+                set currentTime(v) {
+                    if (state.mode === 'file') realAudio.currentTime = v;
+                    else { stopBuiltin(); state.step = 0; if (state.ctx) state.nextTime = state.ctx.currentTime + 0.05; }
+                },
+                play() {
+                    if (state.mode === 'file') return realAudio.play();
+                    if (!ensureCtx()) return Promise.reject(new Error('Web Audio unavailable'));
+                    if (state.ctx.state === 'suspended') state.ctx.resume();
+                    if (state.nextTime < state.ctx.currentTime) state.nextTime = state.ctx.currentTime + 0.05;
+                    if (!state.timer) { state.timer = setInterval(scheduleLoop, 250); scheduleLoop(); }
+                    return Promise.resolve();
+                },
+                pause() {
+                    if (state.mode === 'file') realAudio.pause();
+                    else stopBuiltin();
+                }
+            };
+        }
+
+        let scene, camera, renderer, composer, mainGroup, particleSystem=[], photoMeshGroup=new THREE.Group(), snowInstancedMesh, snowDummy=new THREE.Object3D(), snowData=[], clock=new THREE.Clock(), handLandmarker, videoElement, caneTexture, bgmAudio=createMusicPlayer(); let isMusicPlaying=false;
 
         async function init() {
             if (EXPORTED_DATA) {
