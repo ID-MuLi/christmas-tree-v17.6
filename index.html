@@ -291,13 +291,13 @@ const DB_NAME = "GrandTreeDB_v17_Clean";
                     if (state.mode === 'file') realAudio.currentTime = v;
                     else { stopBuiltin(); state.step = 0; if (state.ctx) state.nextTime = state.ctx.currentTime + 0.05; }
                 },
-                play() {
+                async play() {
                     if (state.mode === 'file') return realAudio.play();
-                    if (!ensureCtx()) return Promise.reject(new Error('Web Audio unavailable'));
-                    if (state.ctx.state === 'suspended') state.ctx.resume();
+                    if (!ensureCtx()) throw new Error('Web Audio unavailable');
+                    if (state.ctx.state === 'suspended') await state.ctx.resume();
+                    if (state.ctx.state !== 'running') throw new Error('AudioContext suspended');
                     if (state.nextTime < state.ctx.currentTime) state.nextTime = state.ctx.currentTime + 0.05;
                     if (!state.timer) { state.timer = setInterval(scheduleLoop, 250); scheduleLoop(); }
-                    return Promise.resolve();
                 },
                 pause() {
                     if (state.mode === 'file') realAudio.pause();
@@ -345,8 +345,8 @@ const DB_NAME = "GrandTreeDB_v17_Clean";
         window.updateTextConfig=()=> { const k=document.getElementById('font-select').value, l1=document.getElementById('input-line1').value, l2=document.getElementById('input-line2').value, s=document.getElementById('slider-fontsize').value, c=document.getElementById('color-picker').value; localStorage.setItem('v16_text_config',JSON.stringify({fontKey:k,line1:l1,line2:l2,size:s,color:c})); applyTextConfig(k,l1,l2,s,c); };
         function applyTextConfig(k,l1,l2,s,c) { const st=FONT_STYLES[k]||FONT_STYLES['style1']; const t1=document.getElementById('display-line1'), t2=document.getElementById('display-line2'), ct=document.getElementById('title-container'); ct.style.fontFamily=st.font; t1.innerText=l1; t2.innerText=l2; t1.style.letterSpacing=st.spacing; t2.style.letterSpacing=st.spacing; t1.style.textShadow=st.shadow; t2.style.textShadow=st.shadow; t1.style.textTransform=st.transform; t2.style.textTransform=st.transform; t1.style.color=c; t2.style.color=c; const fk=(window.IS_MOBILE)?0.34:0.48; t1.style.fontSize=(fk*s)+"px"; t2.style.fontSize=(fk*s)+"px"; }
         
-        window.toggleMusicPlay=()=> { if(!bgmAudio.src) return alert("请先上传音乐"); if(isMusicPlaying){ bgmAudio.pause(); isMusicPlaying=false; } else { bgmAudio.play(); isMusicPlaying=true; } updatePlayBtnUI(isMusicPlaying); };
-        window.replayMusic=()=> { if(!bgmAudio.src) return; bgmAudio.currentTime=0; bgmAudio.play(); isMusicPlaying=true; updatePlayBtnUI(true); };
+        window.toggleMusicPlay=()=> { if(!bgmAudio.src) return alert("请先上传音乐"); if(isMusicPlaying){ bgmAudio.pause(); isMusicPlaying=false; updatePlayBtnUI(false); } else { bgmAudio.play().then(()=>{ isMusicPlaying=true; updatePlayBtnUI(true); }).catch(()=>{ showMusicUnlock(); }); } };
+        window.replayMusic=()=> { if(!bgmAudio.src) return; bgmAudio.currentTime=0; bgmAudio.play().then(()=>{ isMusicPlaying=true; updatePlayBtnUI(true); }).catch(()=>{}); };
         window.updateVolume=(v)=> { bgmAudio.volume=v/100; };
         function updatePlayBtnUI(p) { document.getElementById('play-btn').innerText = p ? "⏸" : "⏯"; }
 
@@ -790,11 +790,37 @@ if(manualRotateState.x!==0||manualRotateState.y!==0){const s=CONFIG.interaction.
             bind('mb-settings', () => { if (window.__sheet) window.__sheet(!window.__sheetOpen); });
 
             const unlock = () => {
-                if (bgmAudio && bgmAudio.src) bgmAudio.play().then(() => { isMusicPlaying = true; updatePlayBtnUI(true); }).catch(() => {});
+                tryAutoStartMusic();
                 document.removeEventListener('pointerdown', unlock);
             };
             document.addEventListener('pointerdown', unlock);
         })();
 
+        function showMusicUnlock() {
+            if (document.getElementById('music-unlock-btn')) return;
+            const b = document.createElement('button');
+            b.id = 'music-unlock-btn';
+            b.textContent = '🎵 点击开启圣诞音乐';
+            b.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9999;padding:10px 18px;border:1px solid rgba(212,175,55,.8);border-radius:20px;background:rgba(10,10,14,.92);color:#fceea7;font-size:13px;box-shadow:0 4px 20px rgba(0,0,0,.6)';
+            b.addEventListener('click', async () => {
+                try { await bgmAudio.play(); isMusicPlaying = true; updatePlayBtnUI(true); b.remove(); }
+                catch (e) { b.textContent = '🔇 请关闭静音/调大音量后重试'; }
+            });
+            document.body.appendChild(b);
+        }
+
+        async function tryAutoStartMusic() {
+            try {
+                await bgmAudio.play();
+                isMusicPlaying = true;
+                updatePlayBtnUI(true);
+                const b = document.getElementById('music-unlock-btn');
+                if (b) b.remove();
+            } catch (e) {
+                showMusicUnlock();
+            }
+        }
+
         init();
+        tryAutoStartMusic();
     </script></body></html>
